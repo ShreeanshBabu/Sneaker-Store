@@ -19,3 +19,14 @@ export function getCardData(sneaker) {
 export function formatPrice(n) {
     return `₹${n.toLocaleString('en-IN')}`
 }
+
+export function cartSubtotal(items) {
+    return items.reduce(
+        (sum, item) => sum + Number(item.variant.discountedPrice) * item.quantity,
+        0
+    )
+}
+
+export function thumbnailOf(colorway) {
+    return colorway.images.find((i) => i.isThumbnail) || colorway.images[0] || null
+}

@@ -1,18 +1,8 @@
-import { useEffect, useState } from "react"
-import { apiFetch } from "../api/client"
 import ProductCard from "../components/ProductCard"
+import { useSneakers } from "../hooks/useSneakers"
 
 export default function Store() {
-    const [sneakers, setSneakers] = useState([])
-    const [loading, setLoading] = useState(true)
-    const [error, setError] = useState('')
-
-    useEffect(() => {
-        apiFetch('/sneakers')
-            .then((list) => setSneakers(list))
-            .catch((err) => setError(err.message))
-            .finally(() => setLoading(false))
-    }, [])
+    const { sneakers, loading, error } = useSneakers()
 
     if (loading) return <p>Loading...</p>
     if (error) return <p className="text-red-600">{error}</p>

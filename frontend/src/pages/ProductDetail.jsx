@@ -1,10 +1,17 @@
 import { useEffect, useState } from "react"
-import { useParams } from "react-router"
+import { useNavigate, useParams } from "react-router"
 import { apiFetch } from "../api/client"
 import { formatPrice } from "../utils/sneaker"
+import { useAuth } from "../context/AuthContext"
+import { useCart } from "../context/CartContext"
 
 export default function ProductDetail() {
     const { id } = useParams()
+    const { user } = useAuth()
+    const { addItem } = useCart()
+    const navigate = useNavigate()
+    const [adding, setAdding] = useState(false)
+    const [feedback, setFeedback] = useState(null)
     const [sneaker, setSneaker] = useState(null)
     const [loading, setLoading] = useState(true)
     const [error, setError] = useState('')
@@ -35,6 +42,7 @@ export default function ProductDetail() {
     const variants = [...colorway.variants].sort((a, b) => 
         a.size.localeCompare(b.size, undefined, {numeric: true})
     )
+    const colorSoldOut = variants.every((v) => v.stock <= 0)
     const images = [...colorway.images].sort((a, b) => a.indexNo - b.indexNo)
 
     const selectedVariant = variants.find((v) => v.id === variantId)
@@ -44,6 +52,27 @@ export default function ProductDetail() {
         : variants.length > 0
             ? Math.min(...variants.map((v) => Number(v.discountedPrice)))
             : null
+
+    async function handleAddToCart() {
+        setFeedback(null)
+        if (!user) {
+            navigate('/login')
+            return
+        }
+        if (!variantId) {
+            setFeedback({type: 'error', text: 'Please select a size'})
+            return
+        }
+        setAdding(true)
+        try {
+            await addItem(variantId, 1)
+            setFeedback({type: 'success', text: 'Added to cart'})
+        } catch (err) {
+            setFeedback({type: 'error', text: err.message})
+        } finally {
+            setAdding(false)
+        }
+    }
 
     return (
         <div className="grid gap-10 lg:grid-cols-2">
@@ -123,9 +152,18 @@ export default function ProductDetail() {
                     </div>
                 </div>
 
-                <button disabled className="h-12 rounded-lg bg-ink font-heading text-sm font-medium uppercase text-white opacity-50">
-                    Add to cart
+                <button 
+                    onClick={handleAddToCart}
+                    disabled={colorSoldOut || adding}
+                    className="h-12 rounded-lg bg-ink font-heading text-sm font-medium uppercase text-white disabled:opacity-50"
+                >
+                    {colorSoldOut ? 'Sold out' : adding ? 'Adding...' : 'Add to cart'}
                 </button>
+                {feedback && (
+                    <p className={feedback.type === 'error' ? 'text-red-600' : 'text-green-700'}>
+                        {feedback.text}
+                    </p>
+                )}
             </div>
         </div>
     )

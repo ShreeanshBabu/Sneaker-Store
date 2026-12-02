@@ -90,6 +90,9 @@ model Order {
   userId Int
   user User @relation(fields:[userId], references:[id])
   status OrderStatus
+  shippingName String?
+  shippingPhone String?
+  shippingAddress String?
   purchasedDate DateTime @default(now())
 
   orderItems OrderItem[]

@@ -1,4 +1,4 @@
-const { CANCELLED } = require('node:dns');
+const { error } = require('node:console');
 const prisma = require('../lib/prisma');
 
 const validTransitions = {
@@ -12,8 +12,34 @@ const validTransitions = {
 
 const userAllowedStatuses = ['CANCELLED', 'RETURN_REQUESTED'];
 
+const orderInclude = {
+    orderItems: {
+        include: {
+            variant: {
+                include: {
+                    colorway: {include: {sneaker: true, images: true}},
+                },
+            },
+        },
+    },
+}
+
 async function checkout(req, res) {
     try {
+        const { shippingName, shippingPhone, shippingAddress } = req.body ?? {}
+
+        const name = String(shippingName ?? '').trim()
+        const phone = String(shippingPhone ?? '').trim()
+        const address = String(shippingAddress ?? '').trim()
+
+        if (!name || !address) {
+            return res.status(400).json({error: 'Name and delivery address are required'})
+        }
+
+        if (phone.replace(/\D/g, '').length < 10) {
+            return res.status(400).json({error: 'Enter a valid phone number'})
+        }
+
         const cart = await prisma.cart.findUnique({
             where: {userId: req.user.userId},
             include: {
@@ -38,6 +64,9 @@ async function checkout(req, res) {
                 data: {
                     userId: req.user.userId,
                     status: 'PENDING',
+                    shippingName: name,
+                    shippingPhone: phone,
+                    shippingAddress: address,
                     orderItems: {
                         create: cart.cartItems.map((item) => ({
                             variantId: item.variantId,
@@ -75,11 +104,8 @@ async function getUserOrders(req, res) {
     try {
         const orders = await prisma.order.findMany({
             where: {userId: req.user.userId},
-            include: {
-                orderItems: {
-                    include: {variant: true},
-                },
-            },
+            include: orderInclude,
+            orderBy: {purchasedDate: 'desc'}
         });
 
         res.status(200).json(orders);
@@ -95,11 +121,7 @@ async function getOrderById(req, res) {
 
         const order = await prisma.order.findUnique({
             where: {id: orderId},
-            include: {
-                orderItems: {
-                    include: {variant: true},
-                },
-            },
+            include: orderInclude,
         });
 
         if (!order) return res.status(404).json({error: 'Invalid order'});
@@ -138,10 +160,33 @@ async function updateOrderStatus(req, res) {
             return res.status(404).json({ error: 'Invalid Order' });
         }
 
-        await prisma.order.update({
-            where: {id: orderId},
-            data: {status: newStatus},
-        });
+        if (newStatus === 'CANCELLED') {
+            const cancelled = await prisma.$transaction(async (tx) => {
+                const result = await tx.order.updateMany({
+                    where: {id: orderId, status: 'PENDING'},
+                    data: {status: 'CANCELLED'},
+                })
+                if (result.count === 0) return false
+
+                const items = await tx.orderItem.findMany({where: {orderId}})
+                for (const item of items) {
+                    await tx.sneakerVariant.update({
+                        where: {id: item.variantId},
+                        data: {stock: {increment: item.quantity}},
+                    })
+                }
+                return true
+            })
+
+            if (!cancelled) {
+                return res.status(409).json({error: 'This order can no longer be cancelled'})
+            }
+        } else {
+            await prisma.order.update({
+                where: {id: orderId},
+                data: {status: newStatus},
+            })
+        }
 
         res.status(200).json({message: 'Order status updated'});
     } catch (err) {

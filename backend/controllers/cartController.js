@@ -13,7 +13,7 @@ async function getCart(req, res) {
                         variant: {
                             include: {
                                 colorway: {
-                                    include: {sneaker: true},
+                                    include: {sneaker: true, images: true},
                                 },
                             },
                         },
